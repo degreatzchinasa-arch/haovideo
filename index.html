@@ -15,8 +15,9 @@
 
   <link rel="stylesheet" href="style.css" />
 
-  <!-- GSAP v3 via jsDelivr CDN -->
+  <!-- GSAP v3 & pinyin-pro (free Pinyin with tone marks) via jsDelivr CDN -->
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.26.0/dist/index.js"></script>
   <script defer src="script.js"></script>
 </head>
 <body>
@@ -98,9 +99,17 @@
           </button>
 
           <button type="button" class="action-btn transcript-btn" id="openTranscriptBtn">
-            <span aria-hidden="true">✨</span>
-            <span>Transcript &amp; AI</span>
+            <span aria-hidden="true">🌐</span>
+            <span>Translate Text</span>
           </button>
+        </div>
+
+        <div class="live-listen-bar is-hidden" id="liveListenBar">
+          <button type="button" class="listen-toggle-btn" id="liveListenBtn" aria-pressed="false">
+            <span id="liveListenIcon" aria-hidden="true">🎤</span>
+            <span id="liveListenLabel">Auto-Listen &amp; Translate</span>
+          </button>
+          <span class="live-listen-hint" id="liveListenHint">Play video out loud for live subtitles</span>
         </div>
 
         <div class="status-strip">
@@ -209,25 +218,21 @@
       </div>
     </aside>
 
-    <!-- TRANSCRIPT & GEMINI AI MODAL -->
+    <!-- FREE TRANSLATE TRANSCRIPT MODAL (No API Key Required) -->
     <section class="sheet transcript-modal is-hidden" id="transcriptModal" role="dialog" aria-modal="true" aria-labelledby="transcriptTitle">
       <div class="sheet-handle" aria-hidden="true"></div>
       <div class="sheet-header">
         <div>
-          <h2 id="transcriptTitle">Transcript &amp; AI Translate</h2>
-          <p class="sheet-subtitle">Turn English lines into 简体中文 + Pinyin</p>
+          <h2 id="transcriptTitle">Translate English to Chinese</h2>
+          <p class="sheet-subtitle">100% Free · No API key needed</p>
         </div>
         <button type="button" class="sheet-close static-close" id="closeTranscriptBtn" aria-label="Close transcript modal">×</button>
       </div>
 
       <div class="transcript-body">
-        <div class="field-group">
-          <div class="field-label-row">
-            <label for="geminiKeyInput">Gemini API Key <span class="optional-tag">Optional</span></label>
-            <button type="button" class="tiny-link" id="toggleKeyVisibilityBtn">Show</button>
-          </div>
-          <input type="password" id="geminiKeyInput" class="text-input" placeholder="Paste your free Gemini API key" autocomplete="off" spellcheck="false" />
-          <p class="field-help">Stored only in your phone's browser localStorage. Never sent to any server except Google Gemini when you tap Translate.</p>
+        <div class="free-badge-box">
+          <span aria-hidden="true">🌐</span>
+          <span>Powered by free online translation + automatic Pinyin with tone marks. Works with plain English lines, timestamps, or SRT subtitles.</span>
         </div>
 
         <div class="field-group">
@@ -240,7 +245,7 @@
         <div class="transcript-actions">
           <button type="button" class="btn-save-xp full-width" id="translateBtn">
             <span aria-hidden="true">✨</span>
-            <span id="translateBtnLabel">Translate with Gemini</span>
+            <span id="translateBtnLabel">Translate Free</span>
           </button>
           <button type="button" class="btn-secondary full-width" id="loadDemoFromModalBtn">
             Load Built-in Demo Lesson

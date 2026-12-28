@@ -1143,7 +1143,7 @@ body.hide-pinyin .word-pinyin {
 }
 
 /* ==========================================================================
-   Transcript & Gemini AI Modal
+   Free Translate Transcript Modal
    ========================================================================== */
 .transcript-body {
   display: flex;
@@ -1446,4 +1446,74 @@ body.hide-pinyin .word-pinyin {
   background: var(--green-soft);
   padding: 5px 14px;
   border-radius: 999px;
+}
+
+/* ==========================================================================
+   Live Auto-Listen Bar & Free Translation Badge
+   ========================================================================== */
+.live-listen-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--coral-soft);
+  border: 1.5px solid #ffc9bc;
+}
+
+.listen-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--coral);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 900;
+  box-shadow: 0 3px 0 var(--coral-dark);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.listen-toggle-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--coral-dark);
+}
+
+.listen-toggle-btn.is-listening {
+  background: var(--green);
+  box-shadow: 0 3px 0 var(--green-dark);
+  animation: pulseListen 1.2s ease-in-out infinite;
+}
+
+@keyframes pulseListen {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.08); }
+}
+
+.live-listen-hint {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--coral-dark);
+  line-height: 1.25;
+  text-align: right;
+  min-width: 0;
+}
+
+.free-badge-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--green-soft);
+  border: 1.5px solid #c5ec98;
+  color: var(--green-dark);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.38;
 }

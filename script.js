@@ -152,7 +152,7 @@
       streak: 1,
       lastActiveDate: todayKey(),
       savedWords: [],
-      geminiKey: "",
+      wordMeaningCache: {},
       checkpointsEnabled: true,
       showPinyin: true
     };
@@ -271,8 +271,6 @@
 
     transcriptModal: $("transcriptModal"),
     closeTranscriptBtn: $("closeTranscriptBtn"),
-    geminiKeyInput: $("geminiKeyInput"),
-    toggleKeyVisibilityBtn: $("toggleKeyVisibilityBtn"),
     transcriptInput: $("transcriptInput"),
     transcriptStatus: $("transcriptStatus"),
     translateBtn: $("translateBtn"),
@@ -723,16 +721,36 @@
     }
 
     activeWord = word;
-    el.popupPinyin.textContent = word.pinyin || "";
+    el.popupPinyin.textContent = word.pinyin || toPinyin(word.zh);
     el.popupZh.textContent = word.zh;
     el.popupPos.textContent = word.pos || "word";
-    el.popupMeaning.textContent = word.meaning || "vocabulary word";
+    const cachedMeaning = word.meaning || (state.wordMeaningCache && state.wordMeaningCache[word.zh]);
+    el.popupMeaning.textContent = cachedMeaning || "Looking up meaning...";
     updateSaveButtonState(word.zh);
 
     openSheet(el.wordPopup);
     // Re-assign after openSheet() closes any previously open sheet (which clears activeWord)
     activeWord = word;
     if (chipEl) chipEl.classList.add("is-active");
+
+    if (!cachedMeaning) {
+      translateFreeOnline(word.zh, "zh-CN", "en")
+        .then((meaning) => {
+          if (!meaning) return;
+          word.meaning = meaning;
+          if (!state.wordMeaningCache) state.wordMeaningCache = {};
+          state.wordMeaningCache[word.zh] = meaning;
+          saveState();
+          if (activeWord && activeWord.zh === word.zh) {
+            el.popupMeaning.textContent = meaning;
+          }
+        })
+        .catch(() => {
+          if (activeWord && activeWord.zh === word.zh && !word.meaning) {
+            el.popupMeaning.textContent = "Tap Pronounce to listen";
+          }
+        });
+    }
   }
 
   function updateSaveButtonState(zh) {
@@ -881,6 +899,7 @@
   function handleVideoUpload(file) {
     if (!file) return;
     pausePlayback();
+    stopLiveListening();
 
     if (localVideoUrl) {
       URL.revokeObjectURL(localVideoUrl);
@@ -894,13 +913,17 @@
     el.demoStage.classList.add("is-hidden");
     el.videoPlayer.load();
 
+    // Show Live Auto-Listen bar so users can translate video speech out loud with zero API keys
+    el.liveListenBar.classList.remove("is-hidden");
+
     const shortName = file.name.length > 26 ? `${file.name.slice(0, 23)}...` : file.name;
     el.videoStatusText.textContent = `Video: ${shortName}`;
-    showToast("Video loaded! Tap Play or add subtitles ✨");
+    showToast("Video loaded! Tap Auto-Listen or Translate Text 🌐");
   }
 
   function restoreDemoLesson() {
     pausePlayback();
+    stopLiveListening();
     if (localVideoUrl) {
       URL.revokeObjectURL(localVideoUrl);
       localVideoUrl = null;
@@ -909,6 +932,7 @@
     el.videoPlayer.classList.add("is-hidden");
     el.videoPlayer.removeAttribute("src");
     el.demoStage.classList.remove("is-hidden");
+    el.liveListenBar.classList.add("is-hidden");
 
     lesson = JSON.parse(JSON.stringify(DEMO_LESSON));
     demoCurrentTime = 0;
@@ -921,7 +945,209 @@
   }
 
   /* ------------------------------------------------------------------------
-     Transcript Parser & Free Gemini API Translation
+     Free Online Translation (No API Key) + Pinyin + Chinese Segmentation
+     ------------------------------------------------------------------------ */
+  async function translateFreeOnline(text, from = "en", to = "zh-CN") {
+    const query = String(text || "").trim();
+    if (!query) return "";
+
+    // 1. Primary: Google Translate free client=gtx endpoint (CORS-friendly, no key)
+    try {
+      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(from)}&tl=${encodeURIComponent(to)}&dt=t&q=${encodeURIComponent(query)}`;
+      const res = await fetch(url);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data) && Array.isArray(data[0])) {
+          const out = data[0].map((part) => (part && part[0] ? part[0] : "")).join("").trim();
+          if (out) return out;
+        }
+      }
+    } catch {
+      // Fall through to MyMemory
+    }
+
+    // 2. Fallback: MyMemory free translation API (no key)
+    const mmFrom = from === "zh-CN" ? "zh" : from;
+    const mmTo = to === "zh-CN" ? "zh" : to;
+    const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(query)}&langpair=${encodeURIComponent(mmFrom)}|${encodeURIComponent(mmTo)}`;
+    const res = await fetch(mmUrl);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const translated = data?.responseData?.translatedText;
+    if (!translated) throw new Error("Empty translation response");
+    return translated.trim();
+  }
+
+  function toPinyin(zhText) {
+    if (window.pinyinPro && typeof window.pinyinPro.pinyin === "function") {
+      try {
+        return window.pinyinPro.pinyin(zhText, { toneType: "symbol" });
+      } catch {
+        // Fallback below
+      }
+    }
+    return "";
+  }
+
+  function isChinesePunct(token) {
+    return /^[\s，。！？、；：“”‘’（）《》,.!?;:'"()\-—…]+$/.test(token);
+  }
+
+  function segmentChineseSentence(zhText) {
+    const cleaned = String(zhText || "").trim();
+    if (!cleaned) return [];
+
+    let rawTokens = [];
+    if (typeof Intl !== "undefined" && typeof Intl.Segmenter === "function") {
+      const segmenter = new Intl.Segmenter("zh-CN", { granularity: "word" });
+      for (const part of segmenter.segment(cleaned)) {
+        if (part.segment && part.segment.trim()) {
+          rawTokens.push(part.segment.trim());
+        }
+      }
+    } else {
+      rawTokens = Array.from(cleaned).filter((ch) => ch.trim());
+    }
+
+    return rawTokens.map((tok) => {
+      if (isChinesePunct(tok)) {
+        return { zh: tok, punct: true };
+      }
+      const cached = (state.wordMeaningCache && state.wordMeaningCache[tok]) || "";
+      return {
+        zh: tok,
+        pinyin: toPinyin(tok),
+        meaning: cached,
+        pos: "word"
+      };
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     Live Auto-Listen & Translate (Web Speech API, Free, No API Key)
+     ------------------------------------------------------------------------ */
+  let speechRecognition = null;
+  let isLiveListening = false;
+  let liveLinesCreated = 0;
+
+  function stopLiveListening() {
+    isLiveListening = false;
+    if (speechRecognition) {
+      try {
+        speechRecognition.onend = null;
+        speechRecognition.stop();
+      } catch {
+        // Ignore stop errors
+      }
+      speechRecognition = null;
+    }
+    if (el.liveListenBtn) {
+      el.liveListenBtn.classList.remove("is-listening");
+      el.liveListenBtn.setAttribute("aria-pressed", "false");
+      el.liveListenIcon.textContent = "🎤";
+      el.liveListenLabel.textContent = "Auto-Listen & Translate";
+      el.liveListenHint.textContent = "Play video out loud for live subtitles";
+    }
+  }
+
+  function toggleLiveListening() {
+    if (isLiveListening) {
+      stopLiveListening();
+      showToast("Live listening stopped.");
+      return;
+    }
+
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) {
+      showToast("Live mic isn't supported in this browser — tap Translate Text instead.");
+      return;
+    }
+
+    try {
+      speechRecognition = new Recognition();
+      speechRecognition.lang = "en-US";
+      speechRecognition.continuous = true;
+      speechRecognition.interimResults = false;
+
+      speechRecognition.onstart = () => {
+        isLiveListening = true;
+        liveLinesCreated = 0;
+        el.liveListenBtn.classList.add("is-listening");
+        el.liveListenBtn.setAttribute("aria-pressed", "true");
+        el.liveListenIcon.textContent = "⏹";
+        el.liveListenLabel.textContent = "Stop Listening";
+        el.liveListenHint.textContent = "Listening... play your video now";
+        showToast("Listening to video audio! Speak or play out loud 🎤");
+      };
+
+      speechRecognition.onresult = async (event) => {
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const result = event.results[i];
+          if (!result.isFinal) continue;
+          const english = result[0].transcript.trim();
+          if (!english) continue;
+
+          el.liveListenHint.textContent = `Translating: "${english.slice(0, 20)}..."`;
+          try {
+            const zh = await translateFreeOnline(english, "en", "zh-CN");
+            const words = segmentChineseSentence(zh);
+            const currentSec = isLocalVideoLoaded ? Math.floor(el.videoPlayer.currentTime) : liveLinesCreated * 4;
+            const newLine = {
+              start: currentSec,
+              end: currentSec + 4,
+              art: "🎤",
+              english,
+              words: words.length ? words : [{ zh, pinyin: toPinyin(zh), meaning: english, pos: "phrase" }]
+            };
+
+            if (liveLinesCreated === 0) {
+              lesson = {
+                title: "Live Video Captions",
+                sub: "Auto-translated live",
+                duration: Math.max(currentSec + 4, 8),
+                lines: [newLine]
+              };
+              el.lessonBadge.textContent = "LIVE";
+            } else {
+              lesson.lines.push(newLine);
+              lesson.duration = Math.max(lesson.duration, newLine.end);
+            }
+            liveLinesCreated += 1;
+            el.videoStatusText.textContent = `Live: ${liveLinesCreated} line(s) translated`;
+            setCurrentLine(lesson.lines.length - 1, false);
+            el.liveListenHint.textContent = "Listening... keep playing";
+          } catch {
+            el.liveListenHint.textContent = "Translation hiccup — still listening";
+          }
+        }
+      };
+
+      speechRecognition.onerror = (e) => {
+        if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+          stopLiveListening();
+          showToast("Mic permission blocked. Allow mic or use Translate Text.");
+        }
+      };
+
+      speechRecognition.onend = () => {
+        if (isLiveListening) {
+          try {
+            speechRecognition.start();
+          } catch {
+            stopLiveListening();
+          }
+        }
+      };
+
+      speechRecognition.start();
+    } catch {
+      stopLiveListening();
+      showToast("Could not start microphone. Try Translate Text instead.");
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     Transcript Parser & Free Online Translation
      ------------------------------------------------------------------------ */
   function setTranscriptStatus(msg, type = "info") {
     el.transcriptStatus.textContent = msg;
@@ -973,8 +1199,7 @@
     });
   }
 
-  async function translateWithGemini() {
-    const apiKey = el.geminiKeyInput.value.trim();
+  async function translateTranscriptFree() {
     const raw = el.transcriptInput.value.trim();
 
     if (!raw) {
@@ -988,117 +1213,55 @@
       return;
     }
 
-    if (!apiKey) {
-      setTranscriptStatus("Add your free Gemini API key above to auto-translate into 简体中文 + Pinyin, or load the built-in Demo Lesson.", "error");
-      return;
-    }
-
-    state.geminiKey = apiKey;
-    saveState();
-
     el.translateBtn.disabled = true;
     el.translateBtnLabel.textContent = "Translating...";
-    setTranscriptStatus(`Translating ${parsed.length} line(s) with Gemini...`);
+    setTranscriptStatus(`Translating ${parsed.length} line(s) for free...`);
 
-    const prompt = `You are a Mandarin Chinese teacher. Translate each English subtitle line below into natural Simplified Chinese (简体中文) broken into word-by-word tokens with accurate tone-marked Pinyin and concise English meanings.
+    const emojis = ["🎬", "🗣️", "💡", "🌟", "📖", "🎧", "💬", "✨"];
+    const newLines = [];
+    let failedCount = 0;
 
-Return ONLY valid JSON (no markdown fences) matching this exact array structure:
-[
-  {
-    "english": "exact input english line",
-    "words": [
-      { "zh": "你好", "pinyin": "nǐ hǎo", "meaning": "hello", "pos": "greeting" },
-      { "zh": "。", "punct": true }
-    ]
-  }
-]
-
-Input lines:
-${JSON.stringify(parsed.map((p) => p.english))}`;
-
-    const models = ["gemini-2.5-flash", "gemini-2.0-flash"];
-    let lastError = null;
-    let translated = null;
-
-    for (const model of models) {
+    for (let i = 0; i < parsed.length; i++) {
+      const base = parsed[i];
+      setTranscriptStatus(`Translating line ${i + 1} of ${parsed.length}...`);
       try {
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: {
-                temperature: 0.2,
-                responseMimeType: "application/json"
-              }
-            })
-          }
-        );
-
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data?.error?.message || `HTTP ${res.status}`);
-        }
-
-        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-        const jsonMatch = text.match(/\[[\s\S]*\]/);
-        if (!jsonMatch) throw new Error("Gemini returned an unexpected format.");
-        translated = JSON.parse(jsonMatch[0]);
-        break;
-      } catch (err) {
-        lastError = err;
+        const zh = await translateFreeOnline(base.english, "en", "zh-CN");
+        const words = segmentChineseSentence(zh);
+        newLines.push({
+          start: base.start,
+          end: base.end > base.start ? base.end : base.start + 4,
+          art: emojis[i % emojis.length],
+          english: base.english,
+          words: words.length ? words : [{ zh, pinyin: toPinyin(zh), meaning: base.english, pos: "phrase" }]
+        });
+      } catch {
+        failedCount += 1;
       }
     }
 
     el.translateBtn.disabled = false;
-    el.translateBtnLabel.textContent = "Translate with Gemini";
+    el.translateBtnLabel.textContent = "Translate Free";
 
-    if (!translated || !Array.isArray(translated) || !translated.length) {
-      setTranscriptStatus(`Translation failed: ${lastError ? lastError.message : "Unknown error"}. Check your API key or try again.`, "error");
+    if (!newLines.length) {
+      setTranscriptStatus("Could not reach the free online translator right now. Check your internet connection and try again.", "error");
       return;
     }
 
-    const emojis = ["🎬", "🗣️", "💡", "🌟", "📖", "🎧", "💬", "✨"];
-    const newLines = translated.map((item, i) => {
-      const base = parsed[i] || { start: i * 4, end: (i + 1) * 4, english: item.english || "" };
-      const words = Array.isArray(item.words)
-        ? item.words.map((w) =>
-            w.punct
-              ? { zh: w.zh || "。", punct: true }
-              : {
-                  zh: String(w.zh || ""),
-                  pinyin: String(w.pinyin || ""),
-                  meaning: String(w.meaning || ""),
-                  pos: String(w.pos || "word")
-                }
-          ).filter((w) => w.zh)
-        : [{ zh: "你好", pinyin: "nǐ hǎo", meaning: "hello", pos: "word" }];
-
-      return {
-        start: base.start,
-        end: base.end > base.start ? base.end : base.start + 4,
-        art: emojis[i % emojis.length],
-        english: item.english || base.english,
-        words
-      };
-    });
-
     lesson = {
       title: "Custom Transcript",
-      sub: `${newLines.length} AI-translated lines`,
+      sub: `${newLines.length} translated lines`,
       duration: Math.max(...newLines.map((l) => l.end), newLines.length * 4),
       lines: newLines
     };
     triggeredCheckpoints.clear();
-    el.lessonBadge.textContent = "AI LESSON";
+    el.lessonBadge.textContent = "FREE LESSON";
     el.videoStatusText.textContent = `Translated: ${newLines.length} lines ready`;
     demoCurrentTime = 0;
     updateDemoControls();
     setCurrentLine(0, false);
 
-    setTranscriptStatus(`Success! Loaded ${newLines.length} interactive Chinese lines.`, "success");
+    const extra = failedCount ? ` (${failedCount} skipped)` : "";
+    setTranscriptStatus(`Done! Loaded ${newLines.length} interactive Chinese lines${extra}.`, "success");
     awardXp(15, el.translateBtn, "Lesson Ready");
     setTimeout(() => closeAllSheets(), 700);
   }
@@ -1331,24 +1494,13 @@ ${JSON.stringify(parsed.map((p) => p.english))}`;
 
     el.openTranscriptBtn.addEventListener("click", () => {
       pausePlayback();
-      el.geminiKeyInput.value = state.geminiKey || "";
       el.transcriptStatus.classList.add("is-hidden");
       openSheet(el.transcriptModal);
     });
     el.closeTranscriptBtn.addEventListener("click", () => closeAllSheets());
 
-    el.toggleKeyVisibilityBtn.addEventListener("click", () => {
-      const isPw = el.geminiKeyInput.type === "password";
-      el.geminiKeyInput.type = isPw ? "text" : "password";
-      el.toggleKeyVisibilityBtn.textContent = isPw ? "Hide" : "Show";
-    });
-
-    el.geminiKeyInput.addEventListener("input", () => {
-      state.geminiKey = el.geminiKeyInput.value.trim();
-      saveState();
-    });
-
-    el.translateBtn.addEventListener("click", translateWithGemini);
+    el.liveListenBtn.addEventListener("click", toggleLiveListening);
+    el.translateBtn.addEventListener("click", translateTranscriptFree);
     el.loadDemoFromModalBtn.addEventListener("click", () => {
       restoreDemoLesson();
       closeAllSheets();
