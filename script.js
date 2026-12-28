@@ -154,6 +154,7 @@
       savedWords: [],
       wordMeaningCache: {},
       checkpointsEnabled: true,
+      autoDub: true,
       showPinyin: true
     };
     try {
@@ -244,12 +245,16 @@
     liveListenLabel: $("liveListenLabel"),
     liveListenHint: $("liveListenHint"),
     videoStatusText: $("videoStatusText"),
+    autoDubToggleBtn: $("autoDubToggleBtn"),
     checkpointToggleBtn: $("checkpointToggleBtn"),
 
     prevLineBtn: $("prevLineBtn"),
     nextLineBtn: $("nextLineBtn"),
     lineCounter: $("lineCounter"),
     speakLineBtn: $("speakLineBtn"),
+    dubAllBtn: $("dubAllBtn"),
+    dubAllIcon: $("dubAllIcon"),
+    dubAllLabel: $("dubAllLabel"),
     wordTokens: $("wordTokens"),
     englishText: $("englishText"),
 
@@ -276,6 +281,7 @@
 
     transcriptModal: $("transcriptModal"),
     closeTranscriptBtn: $("closeTranscriptBtn"),
+    sourceLangSelect: $("sourceLangSelect"),
     transcriptInput: $("transcriptInput"),
     transcriptStatus: $("transcriptStatus"),
     translateBtn: $("translateBtn"),
@@ -454,26 +460,38 @@
     el.streakCount.textContent = String(state.streak);
     el.vocabCount.textContent = String(state.savedWords.length);
 
+    el.autoDubToggleBtn.setAttribute("aria-pressed", String(state.autoDub));
     el.checkpointToggleBtn.setAttribute("aria-pressed", String(state.checkpointsEnabled));
     el.togglePinyinBtn.setAttribute("aria-pressed", String(state.showPinyin));
     el.togglePinyinBtn.textContent = `Pinyin: ${state.showPinyin ? "ON" : "OFF"}`;
     document.body.classList.toggle("hide-pinyin", !state.showPinyin);
+
+    if (isLocalVideoLoaded) {
+      el.videoPlayer.muted = Boolean(state.autoDub);
+    }
   }
 
   /* ------------------------------------------------------------------------
-     Speech Synthesis (zh-CN)
+     Speech Synthesis (zh-CN) & Continuous Chinese Voice Dubbing
      ------------------------------------------------------------------------ */
-  function speakChinese(text) {
-    if (!text) return;
+  let isDubbingAll = false;
+  let lastDubbedLineIndex = -1;
+
+  function speakChinese(text, onEnd = null, rate = 0.88) {
+    if (!text) {
+      if (typeof onEnd === "function") onEnd();
+      return;
+    }
     if (!("speechSynthesis" in window)) {
       showToast("Speech audio not supported on this browser.");
+      if (typeof onEnd === "function") onEnd();
       return;
     }
     try {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = "zh-CN";
-      utter.rate = 0.85;
+      utter.rate = rate;
       utter.pitch = 1;
 
       const voices = window.speechSynthesis.getVoices();
@@ -482,10 +500,61 @@
         voices.find((v) => v.lang.toLowerCase().startsWith("zh"));
       if (zhVoice) utter.voice = zhVoice;
 
+      if (typeof onEnd === "function") {
+        utter.onend = onEnd;
+        utter.onerror = onEnd;
+      }
+
       window.speechSynthesis.speak(utter);
     } catch {
       showToast("Tap again to enable speech audio.");
+      if (typeof onEnd === "function") onEnd();
     }
+  }
+
+  function stopDubbingAll() {
+    isDubbingAll = false;
+    if ("speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore cancel errors
+      }
+    }
+    if (el.dubAllBtn) {
+      el.dubAllBtn.classList.remove("is-dubbing");
+      el.dubAllIcon.textContent = "🗣️";
+      el.dubAllLabel.textContent = "Dub All";
+    }
+  }
+
+  function startDubbingFromLine(idx) {
+    if (!isDubbingAll || !lesson.lines.length) return;
+    if (idx >= lesson.lines.length) {
+      stopDubbingAll();
+      showToast("Finished Chinese dub! Try the Practice Quiz 🎯");
+      return;
+    }
+    setCurrentLine(idx, true);
+    const lineText = getPlainSentence(lesson.lines[idx]);
+    speakChinese(lineText, () => {
+      if (!isDubbingAll) return;
+      setTimeout(() => startDubbingFromLine(idx + 1), 220);
+    }, 0.9);
+  }
+
+  function toggleDubAll() {
+    if (isDubbingAll) {
+      stopDubbingAll();
+      return;
+    }
+    pausePlayback();
+    isDubbingAll = true;
+    el.dubAllBtn.classList.add("is-dubbing");
+    el.dubAllIcon.textContent = "⏹";
+    el.dubAllLabel.textContent = "Stop Dub";
+    const startIdx = currentLineIndex >= lesson.lines.length - 1 ? 0 : currentLineIndex;
+    startDubbingFromLine(startIdx);
   }
 
   // Pre-warm voices on mobile Chrome/Safari
@@ -510,6 +579,7 @@
      Video Playback & Demo Lesson Sync
      ------------------------------------------------------------------------ */
   function pausePlayback() {
+    stopDubbingAll();
     if (isLocalVideoLoaded && !el.videoPlayer.paused) {
       el.videoPlayer.pause();
     }
@@ -537,14 +607,22 @@
       pausePlayback();
       return;
     }
+    stopDubbingAll();
     const total = lesson.duration || lesson.lines.length * 4;
     if (demoCurrentTime >= total - 0.1) {
       demoCurrentTime = 0;
+      lastDubbedLineIndex = -1;
       triggeredCheckpoints.clear();
       setCurrentLine(0, true);
     }
     demoPlaying = true;
     updateDemoControls();
+
+    // Speak the starting line immediately when Auto-Dub is ON
+    if (state.autoDub && lesson.lines[currentLineIndex] && lastDubbedLineIndex !== currentLineIndex) {
+      lastDubbedLineIndex = currentLineIndex;
+      speakChinese(getPlainSentence(lesson.lines[currentLineIndex]), null, 0.9);
+    }
 
     demoTimer = setInterval(() => {
       demoCurrentTime += 0.2;
@@ -566,6 +644,11 @@
     });
     if (idx !== -1 && idx !== currentLineIndex) {
       setCurrentLine(idx, false);
+      // Automatically dub the newly active line in Chinese when Auto-Dub is ON
+      if (state.autoDub && !openSheetId && lastDubbedLineIndex !== idx) {
+        lastDubbedLineIndex = idx;
+        speakChinese(getPlainSentence(lesson.lines[idx]), null, 0.92);
+      }
       // Optional pause-checkpoint every 3rd line (line index 3 and 6)
       if (
         state.checkpointsEnabled &&
@@ -916,6 +999,8 @@
     el.videoPlayer.src = localVideoUrl;
     el.videoPlayer.classList.remove("is-hidden");
     el.demoStage.classList.add("is-hidden");
+    el.videoPlayer.muted = Boolean(state.autoDub);
+    lastDubbedLineIndex = -1;
     el.videoPlayer.load();
 
     // Show Live Auto-Listen bar so users can translate video speech out loud with zero API keys
@@ -1218,9 +1303,10 @@
       return;
     }
 
+    const sourceLang = el.sourceLangSelect ? el.sourceLangSelect.value : "en";
     el.translateBtn.disabled = true;
     el.translateBtnLabel.textContent = "Translating...";
-    setTranscriptStatus(`Translating ${parsed.length} line(s) for free...`);
+    setTranscriptStatus(`Translating ${parsed.length} line(s) into Chinese...`);
 
     const emojis = ["🎬", "🗣️", "💡", "🌟", "📖", "🎧", "💬", "✨"];
     const newLines = [];
@@ -1230,7 +1316,7 @@
       const base = parsed[i];
       setTranscriptStatus(`Translating line ${i + 1} of ${parsed.length}...`);
       try {
-        const zh = await translateFreeOnline(base.english, "en", "zh-CN");
+        const zh = await translateFreeOnline(base.english, sourceLang, "zh-CN");
         const words = segmentChineseSentence(zh);
         newLines.push({
           start: base.start,
@@ -1511,6 +1597,19 @@
       closeAllSheets();
     });
 
+    el.autoDubToggleBtn.addEventListener("click", () => {
+      state.autoDub = !state.autoDub;
+      saveState();
+      renderHud();
+      if (!state.autoDub) {
+        stopDubbingAll();
+        if (isLocalVideoLoaded) el.videoPlayer.muted = false;
+      } else if (isLocalVideoLoaded) {
+        el.videoPlayer.muted = true;
+      }
+      showToast(state.autoDub ? "Chinese Auto-Dub ON 🗣️" : "Auto-Dub OFF (original audio)");
+    });
+
     el.checkpointToggleBtn.addEventListener("click", () => {
       state.checkpointsEnabled = !state.checkpointsEnabled;
       saveState();
@@ -1527,11 +1626,14 @@
     });
 
     el.speakLineBtn.addEventListener("click", () => {
+      stopDubbingAll();
       const line = lesson.lines[currentLineIndex];
       if (!line) return;
       pulseElement(el.speakLineBtn);
       speakChinese(getPlainSentence(line));
     });
+
+    el.dubAllBtn.addEventListener("click", toggleDubAll);
 
     el.closeWordPopupBtn.addEventListener("click", () => closeAllSheets());
     el.popupSpeakBtn.addEventListener("click", () => {

@@ -114,10 +114,16 @@
 
         <div class="status-strip">
           <span class="video-status-text" id="videoStatusText">Loaded: Coffee Shop Chat (8 lines)</span>
-          <button type="button" class="checkpoint-toggle" id="checkpointToggleBtn" aria-pressed="true" title="Pause periodically for a quick mini-quiz checkpoint">
-            <span class="toggle-dot" aria-hidden="true"></span>
-            <span>Checkpoints</span>
-          </button>
+          <div class="strip-toggles">
+            <button type="button" class="checkpoint-toggle dub-toggle" id="autoDubToggleBtn" aria-pressed="true" title="Automatically dub each line aloud in Chinese as the video plays">
+              <span class="toggle-dot" aria-hidden="true"></span>
+              <span>Auto-Dub</span>
+            </button>
+            <button type="button" class="checkpoint-toggle" id="checkpointToggleBtn" aria-pressed="true" title="Pause periodically for a quick mini-quiz checkpoint">
+              <span class="toggle-dot" aria-hidden="true"></span>
+              <span>Quiz</span>
+            </button>
+          </div>
         </div>
       </section>
 
@@ -130,10 +136,16 @@
             <button type="button" class="icon-btn" id="nextLineBtn" aria-label="Next subtitle line">›</button>
           </div>
 
-          <button type="button" class="speak-line-btn" id="speakLineBtn" aria-label="Listen to full sentence in Chinese">
-            <span aria-hidden="true">🔊</span>
-            <span>Listen</span>
-          </button>
+          <div class="speak-actions">
+            <button type="button" class="speak-line-btn" id="speakLineBtn" aria-label="Listen to full sentence in Chinese">
+              <span aria-hidden="true">🔊</span>
+              <span>Listen</span>
+            </button>
+            <button type="button" class="speak-line-btn dub-all-btn" id="dubAllBtn" aria-label="Play all lines continuously dubbed in Chinese">
+              <span id="dubAllIcon" aria-hidden="true">🗣️</span>
+              <span id="dubAllLabel">Dub All</span>
+            </button>
+          </div>
         </div>
 
         <p class="tap-hint" id="tapHint">Tap any Chinese word to hear &amp; collect it</p>
@@ -223,7 +235,7 @@
       <div class="sheet-handle" aria-hidden="true"></div>
       <div class="sheet-header">
         <div>
-          <h2 id="transcriptTitle">Translate English to Chinese</h2>
+          <h2 id="transcriptTitle">Translate to Chinese (简体中文)</h2>
           <p class="sheet-subtitle">100% Free · No API key needed</p>
         </div>
         <button type="button" class="sheet-close static-close" id="closeTranscriptBtn" aria-label="Close transcript modal">×</button>
@@ -232,11 +244,23 @@
       <div class="transcript-body">
         <div class="free-badge-box">
           <span aria-hidden="true">🌐</span>
-          <span>Powered by free online translation + automatic Pinyin with tone marks. Works with plain English lines, timestamps, or SRT subtitles.</span>
+          <span>Translates line-by-line into Simplified Chinese + tone-marked Pinyin, ready to dub aloud in Mandarin with <strong>Dub All</strong> or <strong>Auto-Dub</strong>.</span>
         </div>
 
         <div class="field-group">
-          <label for="transcriptInput">Paste English Transcript / Subtitles</label>
+          <label for="sourceLangSelect">Original Language</label>
+          <select id="sourceLangSelect" class="text-input">
+            <option value="auto">Auto-Detect Language</option>
+            <option value="en" selected>English (en)</option>
+            <option value="hmn">Hmong (hmn)</option>
+            <option value="es">Spanish (es)</option>
+            <option value="fr">French (fr)</option>
+            <option value="pt">Portuguese (pt)</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label for="transcriptInput">Paste Transcript / Subtitles</label>
           <textarea id="transcriptInput" class="text-area" rows="5" placeholder="One line per subtitle (or SRT / mm:ss):&#10;00:00 Hello! Nice to meet you.&#10;00:04 Do you like Chinese food?&#10;00:08 Yes, I love dumplings very much!"></textarea>
         </div>
 

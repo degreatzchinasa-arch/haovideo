@@ -1517,3 +1517,42 @@ body.hide-pinyin .word-pinyin {
   font-weight: 800;
   line-height: 1.38;
 }
+
+/* ==========================================================================
+   Auto-Dub & Continuous Chinese Voice Dub Controls
+   ========================================================================== */
+.strip-toggles {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.dub-toggle[aria-pressed="true"] {
+  border-color: var(--sky);
+  background: var(--sky-soft);
+  color: var(--sky-dark);
+}
+
+.dub-toggle[aria-pressed="true"] .toggle-dot {
+  background: var(--sky);
+}
+
+.speak-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.dub-all-btn {
+  border-color: #ffd1c6;
+  background: var(--coral-soft);
+  color: var(--coral-dark);
+}
+
+.dub-all-btn.is-dubbing {
+  border-color: var(--coral);
+  background: var(--coral);
+  color: #ffffff;
+}
