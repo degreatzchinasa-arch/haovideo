@@ -238,6 +238,11 @@
     videoUploadInput: $("videoUploadInput"),
     uploadVideoBtn: $("uploadVideoBtn"),
     openTranscriptBtn: $("openTranscriptBtn"),
+    liveListenBar: $("liveListenBar"),
+    liveListenBtn: $("liveListenBtn"),
+    liveListenIcon: $("liveListenIcon"),
+    liveListenLabel: $("liveListenLabel"),
+    liveListenHint: $("liveListenHint"),
     videoStatusText: $("videoStatusText"),
     checkpointToggleBtn: $("checkpointToggleBtn"),
 
