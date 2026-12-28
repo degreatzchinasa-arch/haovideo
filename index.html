@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#F7F5F0" />
+  <meta name="description" content="HaoVideo (好视频) — A fun, gamified English-to-Simplified Chinese video learning web app with synced 3-layer interactive subtitles, zh-CN pronunciation, flashcards, and mini-quizzes." />
+  <title>HaoVideo 好视频 — Learn Chinese with Videos</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ff5a36'/%3E%3Ctext x='32' y='44' font-size='34' font-weight='900' text-anchor='middle' fill='white' font-family='sans-serif'%3E%E5%A5%BD%3C/text%3E%3C/svg%3E" />
+
+  <!-- Google Fonts: Nunito (UI/English/Pinyin) & Noto Sans SC (Simplified Chinese) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@500;700;900&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="style.css" />
+
+  <!-- GSAP v3 via jsDelivr CDN -->
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script defer src="script.js"></script>
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <!-- Floating XP Burst & Toast Container -->
+    <div id="fxLayer" class="fx-layer" aria-hidden="true"></div>
+    <div id="toastBanner" class="toast-banner" role="status" aria-live="polite"></div>
+
+    <!-- 1. GAMIFIED TOP HUD -->
+    <header class="hud" id="topHud">
+      <div class="hud-top-row">
+        <div class="brand">
+          <span class="brand-seal" aria-hidden="true">好</span>
+          <h1 class="brand-name">HaoVideo</h1>
+        </div>
+
+        <div class="hud-badges">
+          <button type="button" class="hud-pill streak-pill" id="streakBtn" aria-label="Daily learning streak">
+            <span class="pill-emoji" aria-hidden="true">🔥</span>
+            <span id="streakCount">1</span>
+          </button>
+
+          <button type="button" class="hud-pill vocab-pill" id="openVocabBtn" aria-label="Open saved vocabulary flashcards">
+            <span class="pill-emoji" aria-hidden="true">📚</span>
+            <span id="vocabCount">0</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="xp-row" aria-label="Level and XP progress">
+        <span class="level-badge" id="levelBadge">Lv. 1</span>
+        <div class="xp-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="xpProgressBar">
+          <div class="xp-fill" id="xpFill"></div>
+          <div class="xp-gloss" aria-hidden="true"></div>
+        </div>
+        <span class="xp-label" id="xpLabel">0 / 100 XP</span>
+      </div>
+    </header>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+      <!-- 2. VIDEO STAGE -->
+      <section class="video-section" aria-label="Video lesson player">
+        <div class="video-frame" id="videoFrame">
+          <!-- Real HTML5 video player (shown when user uploads an .mp4) -->
+          <video id="videoPlayer" class="video-player is-hidden" controls playsinline preload="metadata"></video>
+
+          <!-- Interactive Demo Lesson Stage (shown on initial load) -->
+          <div class="demo-stage" id="demoStage">
+            <div class="demo-top-bar">
+              <span class="demo-tag" id="lessonBadge">DEMO LESSON</span>
+              <span class="demo-time" id="demoTime">0:00 / 0:32</span>
+            </div>
+
+            <div class="demo-scene" id="demoScene">
+              <div class="demo-scene-art" id="demoArt" aria-hidden="true">☕</div>
+              <p class="demo-scene-title" id="demoSceneTitle">Coffee Shop Chat</p>
+              <p class="demo-scene-sub" id="demoSceneSub">咖啡馆聊天 · Tap Play or tap any word below</p>
+            </div>
+
+            <div class="demo-controls">
+              <button type="button" class="demo-play-btn" id="demoPlayBtn" aria-label="Play or pause demo lesson">
+                <span id="demoPlayIcon">▶</span>
+                <span id="demoPlayText">Play Lesson</span>
+              </button>
+              <div class="demo-progress-track" id="demoProgressTrack" role="slider" aria-label="Demo lesson timeline" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+                <div class="demo-progress-fill" id="demoProgressFill"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Action Controls -->
+        <div class="video-actions">
+          <input type="file" id="videoUploadInput" accept="video/mp4,video/*" class="sr-only" />
+          <button type="button" class="action-btn upload-btn" id="uploadVideoBtn">
+            <span aria-hidden="true">📹</span>
+            <span>Upload Video (.mp4)</span>
+          </button>
+
+          <button type="button" class="action-btn transcript-btn" id="openTranscriptBtn">
+            <span aria-hidden="true">✨</span>
+            <span>Transcript &amp; AI</span>
+          </button>
+        </div>
+
+        <div class="status-strip">
+          <span class="video-status-text" id="videoStatusText">Loaded: Coffee Shop Chat (8 lines)</span>
+          <button type="button" class="checkpoint-toggle" id="checkpointToggleBtn" aria-pressed="true" title="Pause periodically for a quick mini-quiz checkpoint">
+            <span class="toggle-dot" aria-hidden="true"></span>
+            <span>Checkpoints</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 3. SYNCED 3-LAYER INTERACTIVE SUBTITLES -->
+      <section class="subtitle-card" id="subtitleCard" aria-label="Interactive Chinese subtitles">
+        <div class="subtitle-header">
+          <div class="line-nav">
+            <button type="button" class="icon-btn" id="prevLineBtn" aria-label="Previous subtitle line">‹</button>
+            <span class="line-counter" id="lineCounter">1 / 8</span>
+            <button type="button" class="icon-btn" id="nextLineBtn" aria-label="Next subtitle line">›</button>
+          </div>
+
+          <button type="button" class="speak-line-btn" id="speakLineBtn" aria-label="Listen to full sentence in Chinese">
+            <span aria-hidden="true">🔊</span>
+            <span>Listen</span>
+          </button>
+        </div>
+
+        <p class="tap-hint" id="tapHint">Tap any Chinese word to hear &amp; collect it</p>
+
+        <!-- Layer 1 (Pinyin above) + Layer 2 (Tappable Simplified Chinese) -->
+        <div class="word-tokens" id="wordTokens" role="group" aria-label="Chinese words with Pinyin"></div>
+
+        <!-- Layer 3 (English translation underneath) -->
+        <div class="english-layer">
+          <p class="english-text" id="englishText">Hello! Welcome to the coffee shop.</p>
+        </div>
+      </section>
+
+      <!-- 4. PRACTICE QUIZ LAUNCHER -->
+      <section class="bottom-cta">
+        <button type="button" class="primary-quiz-btn" id="startQuizBtn">
+          <span class="quiz-btn-icon" aria-hidden="true">🎯</span>
+          <span class="quiz-btn-text">
+            <strong>Practice Quiz</strong>
+            <small id="quizSubtext">Earn +25 XP per correct answer</small>
+          </span>
+        </button>
+
+        <div class="quick-links">
+          <button type="button" class="text-link-btn" id="restoreDemoBtn">Reset Demo Lesson</button>
+          <span class="dot-sep" aria-hidden="true">•</span>
+          <button type="button" class="text-link-btn" id="togglePinyinBtn" aria-pressed="true">Pinyin: ON</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- MODAL BACKDROP -->
+    <div class="backdrop is-hidden" id="backdrop"></div>
+
+    <!-- WORD POPUP CARD (Tap-to-Speak & Collect) -->
+    <section class="sheet word-popup is-hidden" id="wordPopup" role="dialog" aria-modal="true" aria-labelledby="popupZh">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <button type="button" class="sheet-close" id="closeWordPopupBtn" aria-label="Close word card">×</button>
+
+      <div class="word-popup-body">
+        <div class="popup-word-display">
+          <span class="popup-pinyin" id="popupPinyin">nǐ hǎo</span>
+          <h2 class="popup-zh" id="popupZh">你好</h2>
+        </div>
+
+        <div class="popup-meta">
+          <span class="pos-badge" id="popupPos">greeting</span>
+          <p class="popup-meaning" id="popupMeaning">hello; hi</p>
+        </div>
+
+        <div class="popup-actions">
+          <button type="button" class="btn-secondary" id="popupSpeakBtn">
+            <span aria-hidden="true">🔊</span>
+            <span>Pronounce</span>
+          </button>
+          <button type="button" class="btn-save-xp" id="popupSaveBtn">
+            <span aria-hidden="true">⭐</span>
+            <span id="popupSaveLabel">+10 XP Save Word</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- FLASHCARD DRAWER (Saved Vocabulary) -->
+    <aside class="sheet vocab-drawer is-hidden" id="vocabDrawer" role="dialog" aria-modal="true" aria-labelledby="vocabDrawerTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <div>
+          <h2 id="vocabDrawerTitle">Saved Vocabulary</h2>
+          <p class="sheet-subtitle" id="vocabDrawerSub">Tap a flashcard to flip it</p>
+        </div>
+        <button type="button" class="sheet-close static-close" id="closeVocabBtn" aria-label="Close vocabulary drawer">×</button>
+      </div>
+
+      <div class="vocab-drawer-body" id="vocabList"></div>
+
+      <div class="sheet-footer">
+        <button type="button" class="btn-save-xp full-width" id="quizSavedBtn">
+          <span aria-hidden="true">⚡</span>
+          <span>Quiz Saved Words</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- TRANSCRIPT & GEMINI AI MODAL -->
+    <section class="sheet transcript-modal is-hidden" id="transcriptModal" role="dialog" aria-modal="true" aria-labelledby="transcriptTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <div>
+          <h2 id="transcriptTitle">Transcript &amp; AI Translate</h2>
+          <p class="sheet-subtitle">Turn English lines into 简体中文 + Pinyin</p>
+        </div>
+        <button type="button" class="sheet-close static-close" id="closeTranscriptBtn" aria-label="Close transcript modal">×</button>
+      </div>
+
+      <div class="transcript-body">
+        <div class="field-group">
+          <div class="field-label-row">
+            <label for="geminiKeyInput">Gemini API Key <span class="optional-tag">Optional</span></label>
+            <button type="button" class="tiny-link" id="toggleKeyVisibilityBtn">Show</button>
+          </div>
+          <input type="password" id="geminiKeyInput" class="text-input" placeholder="Paste your free Gemini API key" autocomplete="off" spellcheck="false" />
+          <p class="field-help">Stored only in your phone's browser localStorage. Never sent to any server except Google Gemini when you tap Translate.</p>
+        </div>
+
+        <div class="field-group">
+          <label for="transcriptInput">Paste English Transcript / Subtitles</label>
+          <textarea id="transcriptInput" class="text-area" rows="5" placeholder="One line per subtitle (or SRT / mm:ss):&#10;00:00 Hello! Nice to meet you.&#10;00:04 Do you like Chinese food?&#10;00:08 Yes, I love dumplings very much!"></textarea>
+        </div>
+
+        <div id="transcriptStatus" class="inline-status is-hidden" role="status"></div>
+
+        <div class="transcript-actions">
+          <button type="button" class="btn-save-xp full-width" id="translateBtn">
+            <span aria-hidden="true">✨</span>
+            <span id="translateBtnLabel">Translate with Gemini</span>
+          </button>
+          <button type="button" class="btn-secondary full-width" id="loadDemoFromModalBtn">
+            Load Built-in Demo Lesson
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- MINI-QUIZ CHECKPOINT OVERLAY -->
+    <section class="sheet quiz-modal is-hidden" id="quizModal" role="dialog" aria-modal="true" aria-labelledby="quizHeading">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="quiz-top-bar">
+        <div class="quiz-progress-track">
+          <div class="quiz-progress-fill" id="quizProgressFill"></div>
+        </div>
+        <button type="button" class="sheet-close static-close" id="closeQuizBtn" aria-label="Close quiz">×</button>
+      </div>
+
+      <div class="quiz-body" id="quizBody">
+        <span class="quiz-type-badge" id="quizTypeBadge">TAP THE TRANSLATION</span>
+        <h2 class="quiz-heading" id="quizHeading">What does this mean?</h2>
+
+        <div class="quiz-prompt-card" id="quizPromptCard">
+          <!-- Populated dynamically -->
+        </div>
+
+        <div class="quiz-options" id="quizOptions"></div>
+
+        <div class="quiz-feedback is-hidden" id="quizFeedback">
+          <div class="feedback-text" id="feedbackText"></div>
+          <button type="button" class="btn-save-xp full-width" id="quizNextBtn">Continue</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
+</html>
